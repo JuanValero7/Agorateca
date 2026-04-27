@@ -1,0 +1,1102 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Biblioteca · Lectura · Cartelera</title>
+  <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Crimson+Text:ital,wght@0,400;0,600;1,400&family=Special+Elite&family=Playfair+Display:ital,wght@0,400;0,700;1,400&family=Inter:wght@300;400;500;600&display=swap');
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body { background-color: #1a0f07; min-height: 100vh; overflow-x: hidden; }
+
+    /* ══ BIBLIOTECA ══════════════════════════════════════════════ */
+    :root {
+      --shelf-color-top:#6b3a1f; --shelf-color-mid:#8b4d2a; --shelf-color-bot:#4a2510;
+      --shelf-edge:#3d1e0e; --shelf-h:14px; --bg-warm:#f5ede0; --sidebar-w:260px;
+    }
+    .bib-body {
+      font-family:'Inter',sans-serif; background-color:var(--bg-warm);
+      background-image: radial-gradient(ellipse at 20% 50%,rgba(180,120,60,0.08) 0%,transparent 60%),
+        radial-gradient(ellipse at 80% 20%,rgba(120,80,40,0.06) 0%,transparent 50%);
+      min-height:100vh;
+    }
+    .topbar {
+      position:sticky; top:0; z-index:100;
+      background:rgba(245,237,224,0.72); backdrop-filter:blur(18px) saturate(160%);
+      border-bottom:1px solid rgba(139,77,42,0.18); box-shadow:0 2px 24px rgba(100,50,10,0.10);
+    }
+    .sidebar {
+      position:fixed; top:73px; left:0; bottom:0; width:var(--sidebar-w);
+      background:linear-gradient(160deg,#3d2208 0%,#5a2e10 60%,#7a3d1a 100%);
+      box-shadow:4px 0 20px rgba(0,0,0,0.28); overflow-y:auto;
+      transition:transform 0.32s cubic-bezier(.4,0,.2,1); z-index:90;
+    }
+    .sidebar.collapsed { transform:translateX(calc(-1 * var(--sidebar-w))); }
+    .shelf-unit { position:relative; margin-bottom:40px; }
+    .shelf-board { display:flex; align-items:flex-end; min-height:130px; padding:10px 18px 0; position:relative; }
+    .shelf-surface {
+      position:absolute; bottom:0; left:0; right:0; height:var(--shelf-h);
+      background:linear-gradient(180deg,var(--shelf-color-top) 0%,var(--shelf-color-mid) 40%,var(--shelf-color-bot) 100%);
+      border-radius:2px 2px 0 0;
+      box-shadow:inset 0 2px 4px rgba(255,255,255,0.15),inset 0 -1px 3px rgba(0,0,0,0.4),0 4px 12px rgba(0,0,0,0.35);
+    }
+    .shelf-edge { height:6px; background:linear-gradient(180deg,var(--shelf-edge) 0%,#1e0c00 100%); box-shadow:0 3px 8px rgba(0,0,0,0.5); }
+    .bib-book {
+      position:relative; flex-shrink:0; height:118px; border-radius:3px 6px 6px 3px; cursor:pointer;
+      transition:transform 0.22s cubic-bezier(.34,1.56,.64,1),filter 0.18s;
+      box-shadow:inset -3px 0 6px rgba(0,0,0,0.30),inset 2px 0 4px rgba(255,255,255,0.12),2px 0 8px rgba(0,0,0,0.20);
+      display:flex; align-items:center; justify-content:center; overflow:hidden; margin-right:2px; min-width:18px;
+    }
+    .bib-book:hover { transform:translateY(-12px) scale(1.04); filter:brightness(1.1); z-index:10; }
+    .bib-book::before { content:''; position:absolute; top:0; left:0; width:4px; height:100%; background:linear-gradient(180deg,rgba(255,255,255,0.22) 0%,transparent 100%); border-radius:3px 0 0 3px; }
+    .book-spine-text { writing-mode:vertical-rl; text-orientation:mixed; transform:rotate(180deg); font-size:10px; font-weight:600; color:rgba(255,255,255,0.88); text-shadow:0 1px 2px rgba(0,0,0,0.6); padding:4px 2px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; max-height:100%; pointer-events:none; }
+    .modal-backdrop { position:fixed; inset:0; background:rgba(30,10,0,0.60); backdrop-filter:blur(4px); z-index:200; display:flex; align-items:center; justify-content:center; animation:fadeBib 0.18s ease; }
+    .modal-card { background:linear-gradient(145deg,#fdf6ee 0%,#f5e8d4 100%); border-radius:16px; width:520px; max-width:95vw; max-height:90vh; overflow-y:auto; box-shadow:0 24px 64px rgba(60,20,0,0.35),inset 0 1px 0 rgba(255,255,255,0.8); border:1px solid rgba(139,77,42,0.22); animation:slideUpBib 0.24s cubic-bezier(.34,1.56,.64,1); }
+    @keyframes fadeBib { from{opacity:0} to{opacity:1} }
+    @keyframes slideUpBib { from{opacity:0;transform:translateY(32px) scale(0.96)} to{opacity:1;transform:none} }
+    .login-scene { min-height:100vh; display:flex; align-items:center; justify-content:center; padding:24px; background:radial-gradient(ellipse at 30% 40%,rgba(180,120,60,0.14) 0%,transparent 60%),radial-gradient(ellipse at 75% 70%,rgba(100,55,20,0.10) 0%,transparent 50%),var(--bg-warm); }
+    .login-card { width:440px; max-width:100%; background:linear-gradient(160deg,#fdfaf4 0%,#f7edd8 60%,#f0e2c8 100%); border-radius:4px; box-shadow:0 2px 0 #c8a878,0 8px 32px rgba(60,25,0,0.28),0 32px 64px rgba(60,25,0,0.14),inset 0 1px 0 rgba(255,255,255,0.9); border:1px solid rgba(160,110,55,0.35); position:relative; overflow:hidden; }
+    .login-card::before { content:''; position:absolute; inset:0; pointer-events:none; background-image:repeating-linear-gradient(180deg,transparent 0px,transparent 27px,rgba(160,110,55,0.07) 27px,rgba(160,110,55,0.07) 28px); }
+    .login-header { padding:32px 36px 20px; text-align:center; border-bottom:2px solid rgba(139,77,42,0.15); position:relative; }
+    .login-logo { width:52px; height:52px; margin:0 auto 12px; background:linear-gradient(135deg,#8b4d2a 0%,#6b3a1f 100%); border-radius:50%; display:flex; align-items:center; justify-content:center; box-shadow:0 4px 12px rgba(60,20,0,0.30),inset 0 1px 0 rgba(255,255,255,0.15); }
+    .login-stamp { position:absolute; top:20px; right:20px; width:48px; height:48px; border-radius:50%; border:2px solid rgba(139,77,42,0.20); display:flex; flex-direction:column; align-items:center; justify-content:center; color:rgba(139,77,42,0.25); font-size:8px; font-weight:700; letter-spacing:0.06em; text-transform:uppercase; line-height:1.3; }
+    .login-body { padding:24px 36px 32px; position:relative; }
+    .auth-tabs { display:flex; gap:0; margin-bottom:24px; border-radius:8px; overflow:hidden; background:rgba(139,77,42,0.08); padding:3px; }
+    .auth-tab { flex:1; padding:8px; border:none; cursor:pointer; font-size:13px; font-weight:500; background:transparent; color:#9a6a4a; border-radius:6px; transition:background 0.18s,color 0.18s; }
+    .auth-tab.active { background:linear-gradient(135deg,#8b4d2a 0%,#6b3a1f 100%); color:#fff; box-shadow:0 2px 8px rgba(60,20,0,0.22); }
+    .form-field { margin-bottom:16px; }
+    .form-row { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:16px; }
+    .field-label { display:block; font-size:10px; font-weight:700; color:#7a4020; text-transform:uppercase; letter-spacing:0.09em; margin-bottom:5px; }
+    .auth-input { width:100%; background:rgba(255,255,255,0.6); border:1px solid rgba(139,77,42,0.28); border-bottom:2px solid rgba(139,77,42,0.35); border-radius:6px; padding:9px 12px; font-size:13.5px; color:#3d1e0e; font-family:'Inter',sans-serif; outline:none; transition:border-color 0.18s,box-shadow 0.18s; }
+    .auth-input:focus { background:rgba(255,255,255,0.85); border-color:rgba(139,77,42,0.55); box-shadow:0 0 0 3px rgba(139,77,42,0.09); }
+    .btn-stamp { width:100%; padding:12px; background:linear-gradient(135deg,#8b4d2a 0%,#6b3a1f 100%); color:#fff; border:none; border-radius:8px; font-size:14px; font-weight:700; cursor:pointer; box-shadow:0 4px 14px rgba(60,20,0,0.30),inset 0 1px 0 rgba(255,255,255,0.12); transition:filter 0.18s,transform 0.12s; font-family:'Inter',sans-serif; }
+    .btn-stamp:hover:not(:disabled) { filter:brightness(1.10); transform:translateY(-1px); }
+    .btn-stamp:disabled { opacity:0.6; cursor:not-allowed; }
+    .auth-error { background:rgba(180,40,20,0.09); border:1px solid rgba(180,40,20,0.22); border-radius:8px; padding:10px 14px; margin-bottom:16px; font-size:12.5px; color:#8b1a0e; line-height:1.5; }
+    .auth-success { background:rgba(30,130,70,0.09); border:1px solid rgba(30,130,70,0.22); border-radius:8px; padding:10px 14px; margin-bottom:16px; font-size:12.5px; color:#1a5a30; line-height:1.5; }
+    .notes-area { resize:vertical; min-height:100px; font-family:'Inter',sans-serif; font-size:13px; line-height:1.6; background:rgba(255,255,255,0.7); border:1.5px solid rgba(139,77,42,0.25); border-radius:8px; padding:10px 12px; outline:none; transition:border-color 0.18s; color:#3d1e0e; width:100%; }
+    .notes-area:focus { border-color:rgba(139,77,42,0.6); box-shadow:0 0 0 3px rgba(139,77,42,0.10); }
+    .glass-input { background:rgba(255,255,255,0.55); border:1.5px solid rgba(139,77,42,0.22); border-radius:10px; padding:7px 12px; font-size:13px; color:#3d1e0e; outline:none; transition:border-color 0.18s,box-shadow 0.18s; }
+    .glass-input:focus { border-color:rgba(139,77,42,0.5); box-shadow:0 0 0 3px rgba(139,77,42,0.10); }
+    select.glass-input { appearance:none; -webkit-appearance:none; background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%236b3a1f' stroke-width='2.5'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E"); background-repeat:no-repeat; background-position:right 10px center; padding-right:30px; }
+    .btn-wood { background:linear-gradient(135deg,#8b4d2a 0%,#6b3a1f 100%); color:#fff; border:none; border-radius:8px; padding:7px 16px; font-size:13px; font-weight:600; cursor:pointer; box-shadow:0 2px 8px rgba(60,20,0,0.25); transition:filter 0.18s,transform 0.12s; }
+    .btn-wood:hover { filter:brightness(1.12); transform:translateY(-1px); }
+    .btn-ghost { background:rgba(139,77,42,0.10); color:#6b3a1f; border:1.5px solid rgba(139,77,42,0.25); border-radius:8px; padding:6px 14px; font-size:13px; font-weight:500; cursor:pointer; transition:background 0.18s; }
+    .btn-ghost:hover { background:rgba(139,77,42,0.18); }
+    .label { font-size:11px; font-weight:600; color:#7a4020; text-transform:uppercase; letter-spacing:0.08em; }
+    .cat-badge { display:inline-block; border-radius:999px; font-size:10px; font-weight:700; padding:2px 8px; text-transform:uppercase; letter-spacing:0.06em; }
+    .main-content { transition:padding-left 0.32s cubic-bezier(.4,0,.2,1); }
+    .main-content.with-sidebar { padding-left:calc(var(--sidebar-w) + 24px); }
+    .sidebar::-webkit-scrollbar { width:4px; }
+    .sidebar::-webkit-scrollbar-thumb { background:rgba(255,255,255,0.15); border-radius:4px; }
+    .spinner { width:18px; height:18px; border:2.5px solid rgba(255,255,255,0.3); border-top-color:#fff; border-radius:50%; animation:spin 0.7s linear infinite; display:inline-block; }
+    @keyframes spin { to{transform:rotate(360deg)} }
+
+    /* ══ LECTURA ══════════════════════════════════════════════════ */
+    .desk {
+      background: radial-gradient(ellipse at 30% 20%,#3d2010 0%,transparent 60%),
+        radial-gradient(ellipse at 70% 80%,#2a1508 0%,transparent 60%),
+        linear-gradient(160deg,#2c160a 0%,#1e0d05 40%,#2a1206 70%,#1a0a04 100%);
+    }
+    .desk::before { content:''; position:absolute; inset:0; background-image:repeating-linear-gradient(88deg,transparent,transparent 120px,rgba(255,200,100,0.025) 121px,rgba(255,200,100,0.025) 122px),repeating-linear-gradient(92deg,transparent,transparent 200px,rgba(0,0,0,0.07) 201px,rgba(0,0,0,0.07) 203px); pointer-events:none; }
+    .book-shadow { filter:drop-shadow(0 30px 60px rgba(0,0,0,0.9)) drop-shadow(0 10px 20px rgba(0,0,0,0.7)); }
+    .page { background:radial-gradient(ellipse at 20% 10%,#f5ede0 0%,#ede0c8 40%,#e8d5b0 100%); position:relative; font-family:'Crimson Text',serif; font-size:16px; line-height:1.85; color:#2c1a0e; }
+    .page::before { content:''; position:absolute; inset:0; background-image:repeating-linear-gradient(0deg,transparent,transparent 28px,rgba(180,140,80,0.08) 28px,rgba(180,140,80,0.08) 29px); pointer-events:none; }
+    .corner-turn { position:absolute; bottom:0; width:52px; height:52px; cursor:pointer; z-index:10; }
+    .corner-turn.left  { left:0;  border-radius:0 100% 0 0; }
+    .corner-turn.right { right:0; border-radius:100% 0 0 0; }
+    .corner-turn:hover { background:rgba(180,120,50,0.12); }
+    .page-stack-right { position:absolute; right:-6px; top:2px; bottom:2px; width:6px; background:repeating-linear-gradient(0deg,#d9c9a8,#d9c9a8 1px,#c8b590 2px,#c8b590 3px); border-radius:0 2px 2px 0; }
+    .page-stack-left  { position:absolute; left:-6px;  top:2px; bottom:2px; width:6px; background:repeating-linear-gradient(0deg,#d9c9a8,#d9c9a8 1px,#c8b590 2px,#c8b590 3px); border-radius:2px 0 0 2px; }
+    .mp3-player { background:linear-gradient(145deg,#2a2a2a,#1a1a1a); border:1px solid #3a3a3a; box-shadow:4px 4px 10px rgba(0,0,0,0.8),-1px -1px 4px rgba(80,80,80,0.2),inset 0 1px 0 rgba(255,255,255,0.05); }
+    .mp3-screen { background:linear-gradient(180deg,#0a1a0a,#0d2a0d); border:1px solid #1a3a1a; box-shadow:inset 0 2px 6px rgba(0,0,0,0.9); color:#4aff6a; font-family:'Special Elite',monospace; }
+    .mp3-btn { background:linear-gradient(145deg,#3a3a3a,#252525); border:1px solid #4a4a4a; box-shadow:2px 2px 4px rgba(0,0,0,0.7),inset 0 1px 0 rgba(255,255,255,0.08); cursor:pointer; color:#ccc; border-radius:50%; width:32px; height:32px; display:flex; align-items:center; justify-content:center; transition:all 0.1s; font-size:12px; }
+    .mp3-btn:active { box-shadow:1px 1px 2px rgba(0,0,0,0.7),inset 0 1px 3px rgba(0,0,0,0.5); transform:translateY(1px); }
+    .mp3-btn.active { color:#4aff6a; border-color:#2a6a2a; }
+    input[type=range].vol-slider { -webkit-appearance:none; height:4px; border-radius:2px; background:linear-gradient(to right,#4aff6a var(--val,70%),#2a3a2a var(--val,70%)); outline:none; cursor:pointer; width:100%; }
+    input[type=range].vol-slider::-webkit-slider-thumb { -webkit-appearance:none; width:12px; height:12px; border-radius:50%; background:#4aff6a; box-shadow:0 0 4px rgba(74,255,106,0.6); }
+    .polaroid-stack { cursor:pointer; transition:transform 0.2s; }
+    .polaroid-stack:hover { transform:scale(1.03) rotate(-1deg); }
+    .polaroid { background:#111; padding:8px 8px 28px 8px; box-shadow:3px 3px 12px rgba(0,0,0,0.9),inset 0 0 0 1px rgba(255,255,255,0.04); }
+    .notebook { background:linear-gradient(160deg,#f5f0e8,#ede5d0); border-left:12px solid #c0392b; box-shadow:4px 4px 16px rgba(0,0,0,0.8),inset 0 0 0 1px rgba(0,0,0,0.05); font-family:'Special Elite',monospace; }
+    .notebook-lines { background-image:repeating-linear-gradient(0deg,transparent,transparent 31px,#a0b8d0 31px,#a0b8d0 32px); }
+    .gallery-modal { backdrop-filter:blur(6px); background:rgba(10,5,2,0.9); }
+    .chapter-btn { background:linear-gradient(135deg,#7a4a1a,#5a3010); border:1px solid #9a6a2a; box-shadow:0 4px 12px rgba(0,0,0,0.6),inset 0 1px 0 rgba(255,200,100,0.15); color:#f0d090; font-family:'Special Elite',monospace; cursor:pointer; transition:all 0.15s; letter-spacing:0.05em; }
+    .chapter-btn:hover { background:linear-gradient(135deg,#8a5a2a,#6a4020); }
+    .chapter-btn:active { transform:translateY(1px); }
+    .view-toggle { background:rgba(40,20,5,0.7); border:1px solid rgba(150,100,40,0.4); color:#c8a060; font-size:11px; font-family:'Special Elite',monospace; cursor:pointer; padding:4px 10px; border-radius:4px; transition:all 0.15s; }
+    .view-toggle:hover { border-color:rgba(150,100,40,0.8); color:#e0c080; }
+    .book-badge { position:fixed; top:16px; left:16px; z-index:200; display:flex; align-items:center; gap:10px; }
+    .book-badge-pill { background:rgba(10,5,2,0.82); border:1px solid rgba(160,110,40,0.5); box-shadow:0 4px 16px rgba(0,0,0,0.7),inset 0 1px 0 rgba(255,200,80,0.06); border-radius:8px; padding:7px 14px; display:flex; align-items:center; gap:8px; backdrop-filter:blur(8px); }
+    .book-badge-icon { width:28px; height:28px; border-radius:5px; flex-shrink:0; background:linear-gradient(135deg,#8b4d2a,#5a2a10); display:flex; align-items:center; justify-content:center; }
+    .back-btn { background:rgba(10,5,2,0.75); border:1px solid rgba(160,110,40,0.35); border-radius:7px; padding:7px 12px; color:rgba(200,160,80,0.7); font-family:'Special Elite',monospace; font-size:12px; cursor:pointer; transition:all 0.15s; display:flex; align-items:center; gap:6px; backdrop-filter:blur(8px); text-decoration:none; }
+    .back-btn:hover { color:#c8a050; border-color:rgba(160,110,40,0.6); background:rgba(20,10,3,0.85); }
+    .bulb-btn { position:fixed; top:16px; right:16px; z-index:200; background:rgba(10,5,2,0.75); border:1px solid rgba(160,110,40,0.35); border-radius:7px; padding:7px 14px; color:rgba(200,160,80,0.7); font-family:'Special Elite',monospace; font-size:12px; cursor:pointer; transition:all 0.15s; display:flex; align-items:center; gap:7px; backdrop-filter:blur(8px); }
+    .bulb-btn:hover { color:#c8a050; border-color:rgba(160,110,40,0.6); background:rgba(20,10,3,0.85); }
+    .page-text::-webkit-scrollbar { width:4px; }
+    .page-text::-webkit-scrollbar-track { background:transparent; }
+    .page-text::-webkit-scrollbar-thumb { background:rgba(120,80,30,0.3); border-radius:2px; }
+
+    /* ══ CARTELERA ════════════════════════════════════════════════ */
+    .cork { background-color:#c8964e; background-image:radial-gradient(ellipse at 10% 20%,rgba(150,90,20,0.45) 0%,transparent 45%),radial-gradient(ellipse at 85% 75%,rgba(130,70,10,0.40) 0%,transparent 45%),radial-gradient(circle at 30% 65%,rgba(170,110,35,0.30) 0%,transparent 35%),radial-gradient(circle at 70% 30%,rgba(110,60,10,0.25) 0%,transparent 30%); }
+    .modal-in { animation:popIn 0.18s cubic-bezier(0.34,1.4,0.64,1) both; }
+    @keyframes popIn { from{opacity:0;transform:scale(0.92) translateY(8px);} to{opacity:1;transform:scale(1) translateY(0);} }
+  </style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const { useState, useEffect, useRef, useMemo, useCallback } = React;
+
+/* ══════════════════════════════════════════
+   SUPABASE
+   ══════════════════════════════════════════ */
+const SUPABASE_URL      = "https://uptgjdbtwuxasetjtdrs.supabase.co";
+const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVwdGdqZGJ0d3V4YXNldGp0ZHJzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzcyMTgxMTYsImV4cCI6MjA5Mjc5NDExNn0.WtHIzeameeGhICjBboKFJr_0lN0bEO-AB43o_UEG-ZA";
+const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+/* ══════════════════════════════════════════
+   BIBLIOTECA — datos
+   ══════════════════════════════════════════ */
+const INITIAL_BOOKS = [
+  { id:1,  title:"El Señor de los Anillos",      author:"J.R.R. Tolkien",         pages:576, category:"Fantasía",           color:"#6B4226", summary:"La épica historia de Frodo Bolsón y su misión para destruir el Anillo Único en los fuegos del Monte Destino." },
+  { id:2,  title:"1984",                          author:"George Orwell",           pages:328, category:"Distopía",           color:"#2c3e50", summary:"En un futuro totalitario, Winston Smith trabaja para el Partido reescribiendo la historia." },
+  { id:3,  title:"Cien Años de Soledad",          author:"Gabriel García M.",       pages:471, category:"Realismo Mágico",    color:"#7d5a44", summary:"La saga de la familia Buendía a lo largo de siete generaciones en el pueblo imaginario de Macondo." },
+  { id:4,  title:"Sapiens",                       author:"Yuval Noah Harari",       pages:443, category:"Historia",           color:"#4a6741", summary:"Un recorrido revolucionario por la historia de la humanidad." },
+  { id:5,  title:"El Principito",                 author:"Antoine de S.-E.",        pages:96,  category:"Clásicos",           color:"#c0873f", summary:"Una fábula poética sobre la infancia y el amor." },
+  { id:6,  title:"Dune",                          author:"Frank Herbert",            pages:688, category:"Ciencia Ficción",   color:"#8b6914", summary:"Paul Atreides llega al planeta desértico Arrakis, única fuente de la especia más valiosa del universo." },
+  { id:7,  title:"Atomic Habits",                 author:"James Clear",              pages:285, category:"Desarrollo Personal",color:"#3d6b8a", summary:"Un método práctico para desarrollar buenos hábitos y eliminar los malos." },
+  { id:8,  title:"Don Quijote de la Mancha",      author:"Miguel de Cervantes",      pages:800, category:"Clásicos",           color:"#8b2e1a", summary:"Las aventuras del hidalgo que decide convertirse en caballero andante junto a Sancho Panza." },
+  { id:9,  title:"El Código Da Vinci",            author:"Dan Brown",                pages:454, category:"Thriller",           color:"#4a4a6b", summary:"El profesor Langdon investiga un asesinato en el Louvre ligado al Santo Grial." },
+  { id:10, title:"Cosmos",                        author:"Carl Sagan",               pages:365, category:"Ciencia",            color:"#1a4a6b", summary:"Un viaje épico por el universo que explora la astronomía y el lugar de la humanidad en el cosmos." },
+  { id:11, title:"Thinking, Fast and Slow",       author:"Daniel Kahneman",          pages:499, category:"Psicología",         color:"#5a3d6b", summary:"El Premio Nobel explora los dos sistemas que determinan nuestras decisiones." },
+  { id:12, title:"Brevísima Historia del Tiempo", author:"Stephen Hawking",          pages:212, category:"Ciencia",            color:"#1a5a4a", summary:"Una exploración accesible del Big Bang, agujeros negros y la naturaleza del tiempo." },
+];
+const SHELF_CAPACITY = 2500;
+const CATEGORY_COLORS = {
+  "Fantasía":"#6B4226","Distopía":"#2c3e50","Realismo Mágico":"#7d5a44","Historia":"#4a6741",
+  "Clásicos":"#8b3a1f","Ciencia Ficción":"#8b6914","Desarrollo Personal":"#3d6b8a",
+  "Thriller":"#4a4a6b","Ciencia":"#1a4a6b","Psicología":"#5a3d6b",
+};
+
+/* ══════════════════════════════════════════
+   LECTURA — datos
+   ══════════════════════════════════════════ */
+const CHAPTERS = [
+  {
+    title:"I. El Umbral",
+    pages:[
+      {
+        left:`La primera vez que Mateo cruzó el umbral de la biblioteca, sintió el peso de mil historias posadas sobre sus hombros como mantos invisibles.\n\nEl olor a papel añejo era casi medicinal: un bálsamo para la inquietud que lo había perseguido durante semanas. Afuera, la ciudad seguía su ritmo febril, indiferente a los que buscaban refugio entre volúmenes encuadernados en cuero.\n\nEl bibliotecario —un hombre de sienes plateadas y dedos finos como ramas de sauce— lo observó desde detrás del mostrador sin pronunciar una sola palabra. Esa mirada lo decía todo: *aquí el tiempo funciona distinto.*\n\nMateo apoyó la palma sobre el primer estante que encontró. La madera, fría y suave, vibró levemente bajo su contacto, como si el edificio respirara.`,
+        right:`"¿Busca algo en particular?" preguntó el bibliotecario al fin, con una voz que parecía provenir de muy lejos.\n\n"No sé exactamente qué busco," respondió Mateo con honestidad.\n\nEl anciano sonrió. Era la respuesta correcta. Siempre lo era.\n\n"Entonces," dijo, levantándose con una lentitud ceremonial, "venga conmigo."\n\nLo condujo por pasillos que se estrechaban y ensanchaban caprichosamente, como arterias de un organismo vivo. Las velas proyectaban sombras danzantes sobre lomos de color burdeos, verde musgo y azul marino.\n\nFinalmente se detuvieron ante una mesa pequeña. Sobre ella descansaba un libro sin título en la cubierta.\n\n"Este," dijo el bibliotecario, "lo estaba esperando a usted."`
+      },
+      {
+        left:`Mateo tomó el libro con ambas manos. No pesaba demasiado; era del tamaño justo para caber en el hueco que sus palmas formaban naturalmente.\n\nLa cubierta era de un material que no supo identificar. Al pasarle el pulgar por el lomo sintió un hormigueo breve, casi eléctrico.\n\n"¿Cuándo fue publicado?" preguntó.\n\nEl anciano ya se alejaba por el pasillo, disolviéndose en la penumbra con la misma naturalidad con que el humo se disuelve en el aire.\n\n"La primera vez," llegó la respuesta desde algún punto invisible, "que alguien necesitó leerlo."`,
+        right:`Mateo se sentó a la mesa. El banco de madera crujió levemente bajo su peso, y ese crujido fue la última señal del mundo exterior que registró durante las horas siguientes.\n\nAbrió el libro por la primera página.\n\nEn ella, con una caligrafía que oscilaba entre el orden y el caos, alguien había escrito:\n\n*Para el lector que llega con las manos vacías y los ojos cargados: aquí comenzamos.*\n\nBajo esas palabras, una fecha que no correspondía a ningún año que Mateo pudiera ubicar en su memoria. Era un año futuro. O quizás uno que ya había pasado en algún lugar paralelo donde el calendario obedece otras leyes.\n\nRespiró hondo. Pasó la página. Y el mundo que conocía retrocedió, educado, para darle espacio al que estaba a punto de descubrir.`
+      }
+    ]
+  },
+  {
+    title:"II. El Mapa Invisible",
+    pages:[
+      {
+        left:`El segundo capítulo del libro no comenzaba con palabras sino con un diagrama. Líneas trazadas a mano libre formaban algo que podría interpretarse como un mapa, aunque de ningún territorio que Mateo hubiera pisado jamás.\n\nHabía puntos marcados con pequeñas cruces. Había caminos que se bifurcaban y volvían a unirse. Había zonas sombreadas con una densidad que sugería peligro, o quizás simplemente terreno desconocido.\n\nEn el margen inferior, una nota: *"Todo mapa es una mentira acordada. Este es más honesto que la mayoría porque admite que hay lugares que no sabe nombrar."*\n\nMateo lo estudió durante varios minutos. Una de las cruces tenía un círculo a su alrededor. Y dentro del círculo, tres letras: *M.A.T.*`,
+        right:`Sus iniciales.\n\nNo las había visto escritas allí la primera vez que miró. Eso lo habría paralizado, y sin embargo ahora, descubriéndolas, sintió algo parecido a la confirmación de una sospecha largamente albergada.\n\nAlguien había anticipado su llegada.\n\nO bien —y esta posibilidad lo inquietó más que la primera— el libro tenía la capacidad de actualizarse en tiempo real, de incorporar al lector en su propia geografía.\n\nCerró los ojos un instante. Cuando los abrió, las iniciales seguían allí.\n\nPasó la página con deliberada calma, como si mostrar prisa pudiera alterar algo irreparable.`
+      },
+      {
+        left:`El texto retomaba la narrativa como si el mapa no hubiera interrumpido nada:\n\n*"La ciudad que describe este capítulo no tiene nombre oficial. Sus habitantes la llaman simplemente 'el centro', como si toda la existencia conocida girara en torno a ella."*\n\nMateo leyó sobre calles pavimentadas con piedra de río, sobre mercados donde se intercambiaban memorias en lugar de mercancías, sobre una torre central desde cuya cima era posible ver el pasado de cualquier persona.\n\nNada de eso sonaba imposible. Solo sonaba distante.`,
+        right:`*"El cartógrafo original del mapa tardó cuarenta años en completarlo. Cuando lo terminó, descubrió que la ciudad había cambiado en todos los puntos que él había considerado fijos. Así que empezó de nuevo."*\n\n*"Murió en el tercer intento. Se dice que en sus últimas palabras afirmó haber encontrado, al fin, el único punto verdaderamente inmóvil: el lugar donde el observador se detiene a mirar."*\n\nMateo dejó el libro sobre la mesa un momento y miró sus propias manos.\n\nPensó: *yo soy ese punto inmóvil.*\n\nNo supo si eso lo llenaba de paz o de vértigo. Quizás ambas cosas eran la misma.`
+      }
+    ]
+  },
+  {
+    title:"III. La Voz del Margen",
+    pages:[
+      {
+        left:`A partir del tercer capítulo, Mateo notó algo que no había visto antes: los márgenes del libro estaban llenos de anotaciones.\n\nNo eran suyas. La letra era diferente —más pequeña, más inclinada, con una urgencia que la suya nunca tenía. Alguien había leído este libro antes que él.\n\nLas anotaciones comentaban el texto, lo cuestionaban, a veces lo contradecían con una vehemencia casi airada. En otras ocasiones simplemente añadían una palabra suelta que iluminaba el párrafo de forma radical.\n\nMateo empezó a leer los márgenes con la misma atención que el texto central. Pronto descubrió que contaban una historia paralela.`,
+        right:`El lector anterior —a quien Mateo comenzó a llamar mentalmente "la voz del margen"— había iniciado la lectura con escepticismo. Las primeras notas eran breves: *"impreciso"*, *"metáfora forzada"*, *"¿fuente?"*\n\nPero a medida que avanzaban los capítulos, el tono cambiaba. Las notas se volvían más largas, más personales.\n\nY luego, gradualmente, las anotaciones adquirían una cualidad diferente. Menos analítica. Más rendida.\n\nEn la parte inferior de una página, con letras más grandes que todas las anteriores, la voz había escrito:\n\n*"Este libro me está cambiando. No sé si para bien. Sigo leyendo."*`
+      },
+      {
+        left:`Mateo buscó en el libro alguna indicación de quién había sido este lector previo. No encontró nombre ni fecha.\n\nLeyó: *"La ciudad del centro tenía una biblioteca dentro de sí misma. No todas las ciudades se permiten ese lujo de la redundancia, esa generosa locura de guardar libros en un lugar que ya es, en sí mismo, un libro."*\n\nEn el margen, la voz había escrito: *"Mi ciudad no tiene biblioteca. Tiene estadio."* Y debajo, más pequeño: *"Quizás por eso estoy aquí."*`,
+        right:`El texto describía la biblioteca interior de la ciudad: una sala circular, sin ventanas, iluminada por una fuente de luz que nadie había podido localizar.\n\n*"Hay quienes pasan años buscando el libro que necesitan. Y hay quienes entran por primera vez y lo encuentran de inmediato. Los bibliotecarios han estudiado este fenómeno durante generaciones sin llegar a ninguna conclusión satisfactoria, salvo una: el libro siempre llega en el momento exacto en que el lector está listo para recibirlo."*\n\nLa voz del margen, aquí, había dibujado un pequeño corazón. Sin palabras. Solo eso.\n\nMateo sintió, por primera vez en la tarde, que tenía ganas de llorar.`
+      }
+    ]
+  }
+];
+const POLAROID_IMAGES = [
+  { url:"https://picsum.photos/seed/library1/400/300", caption:"La biblioteca al atardecer" },
+  { url:"https://picsum.photos/seed/desk2/400/300",    caption:"El escritorio del lector" },
+  { url:"https://picsum.photos/seed/candle3/400/300",  caption:"Luz de vela, hora azul" },
+  { url:"https://picsum.photos/seed/rain4/400/300",    caption:"Ventana con lluvia" },
+  { url:"https://picsum.photos/seed/book5/400/300",    caption:"Páginas al viento" },
+];
+const AUDIO_URL = "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3";
+
+/* ══════════════════════════════════════════
+   CARTELERA — datos
+   ══════════════════════════════════════════ */
+const CARTELERA_DATA = {
+  personajes:[
+    { id:1, nombre:"Dr. Víctor Salinas", rol:"Sospechoso principal",   descripcion:"Ex investigador de la universidad. Fue visto cerca de la escena la noche del incidente. Antes de su despido tenía acceso irrestricto a los sistemas de seguridad internos del Archivo." },
+    { id:2, nombre:"Elena Mora",          rol:"Testigo clave",          descripcion:"Vecina del 4.º piso del Edificio Cóndor. Afirma haber escuchado voces extrañas alrededor de las 2:00 AM y observó movimiento inusual en el pasillo de acceso." },
+    { id:3, nombre:"Inspector Rueda",     rol:"Investigador asignado",  descripcion:"Veinte años en el cuerpo policial. Reconocido por su discreción en casos sensibles. Lleva el expediente principal del Caso #2026-0312." },
+  ],
+  lugares:[
+    { id:1, nombre:"Edificio Cóndor",   coordenadas:"Av. Principal 45, Centro",    descripcion:"Bloque residencial donde reside la testigo principal. Acceso por tarjeta magnética. Las cámaras interiores estaban operativas salvo la noche del incidente." },
+    { id:2, nombre:"Laboratorio Norte", coordenadas:"Calle Industrial 12",          descripcion:"Último lugar de trabajo conocido del Dr. Salinas. Alberga equipos de análisis forense y servidores con datos del proyecto NEXUS, clasificado." },
+    { id:3, nombre:"Archivo Municipal", coordenadas:"Plaza Mayor 3, Sector Oficial",descripcion:"Edificio gubernamental donde se produjo el robo. Sistema de vigilancia desactivado 30 minutos antes del incidente usando credenciales de un ex-empleado retirado." },
+  ],
+  hechos:[
+    { id:1, titular:"Robo en el Archivo Municipal",      fecha:"12 Mar 2026", descripcion:"Documentos de clasificación alta desaparecieron durante la madrugada. El acceso se produjo sin forzar cerraduras, apuntando al uso de credenciales válidas." },
+    { id:2, titular:"Testigo Anónimo Habla",             fecha:"15 Mar 2026", descripcion:"Una fuente reservada afirma haber visto una figura encapuchada salir del Archivo a las 2:47 AM portando una carpeta azul." },
+    { id:3, titular:"Cámaras Apagadas 30 Min. Antes",   fecha:"12 Mar 2026", descripcion:"El sistema de vigilancia fue desactivado desde una terminal interna con credenciales de un ex-empleado retirado hace 8 meses." },
+  ],
+  datos:[
+    { id:1, titulo:"Documento Q-7",        tipo:"Expediente clasificado", estado:"Desaparecido", descripcion:"Planos completos del sistema de seguridad del Archivo Municipal. Solo 3 personas contaban con autorización de acceso." },
+    { id:2, titulo:"Huella Digital #4421", tipo:"Evidencia física",       estado:"En análisis",  descripcion:"Hallada en el marco exterior de la ventana trasera del Archivo. No coincide con ningún registro nacional de identificación biométrica." },
+  ],
+  notas:[
+    { id:1, texto:"El Dr. Salinas conocía el código de acceso del sistema de seguridad del Archivo.", cumplida:true  },
+    { id:2, texto:"El robo fue un encargo externo, no un acto individual o improvisado.",              cumplida:false },
+    { id:3, texto:"La cámara fue desactivada desde dentro por alguien con credenciales vigentes.",     cumplida:null  },
+  ],
+};
+const CARTELERA_SECTIONS = [
+  { key:"personajes", label:"Personajes", emoji:"🧑‍💼", bg:"bg-sky-50",     border:"border-sky-200",    pin:"bg-red-500",    rotate:"rotate-1",  mt:"mt-4"  },
+  { key:"lugares",    label:"Lugares",    emoji:"📍",    bg:"bg-emerald-50", border:"border-emerald-200",pin:"bg-blue-500",   rotate:"-rotate-2", mt:"mt-10" },
+  { key:"hechos",     label:"Hechos",     emoji:"📰",    bg:"bg-yellow-50",  border:"border-yellow-300", pin:"bg-amber-400",  rotate:"rotate-2",  mt:"mt-0"  },
+  { key:"datos",      label:"Datos",      emoji:"📋",    bg:"bg-rose-50",    border:"border-rose-200",   pin:"bg-purple-500", rotate:"-rotate-1", mt:"mt-8"  },
+  { key:"notas",      label:"Notas",      emoji:"✏️",    bg:"bg-orange-50",  border:"border-orange-300", pin:"bg-green-500",  rotate:"rotate-1",  mt:"mt-5"  },
+];
+
+/* ══════════════════════════════════════════
+   HOOKS Y HELPERS
+   ══════════════════════════════════════════ */
+function useLocalStorage(key, initial) {
+  const [value, setValue] = useState(() => {
+    try { const s = localStorage.getItem(key); return s ? JSON.parse(s) : initial; }
+    catch { return initial; }
+  });
+  const set = useCallback((v) => {
+    setValue(v);
+    try { localStorage.setItem(key, JSON.stringify(typeof v === 'function' ? v(value) : v)); }
+    catch {}
+  }, [key]);
+  return [value, set];
+}
+
+function loadNotes() { try { return JSON.parse(localStorage.getItem("lector_notes") || "{}"); } catch { return {}; } }
+function saveNotes(n) { localStorage.setItem("lector_notes", JSON.stringify(n)); }
+
+const C_TITLE_KEY = { personajes:"nombre", lugares:"nombre", hechos:"titular", datos:"titulo" };
+const C_SUB_KEY   = { personajes:"rol",    lugares:"coordenadas", hechos:"fecha", datos:"tipo" };
+const cGetTitle   = (key, item) => item[C_TITLE_KEY[key]] || item.texto || "";
+const cGetSub     = (key, item) => item[C_SUB_KEY[key]]   || "";
+function predInfo(cumplida) {
+  if (cumplida === true)  return { icon:"✅", label:"Predicción cumplida"    };
+  if (cumplida === false) return { icon:"❌", label:"Predicción fallida"      };
+  return                         { icon:"🔍", label:"Pendiente de verificar" };
+}
+
+/* ══════════════════════════════════════════
+   BIBLIOTECA — componentes
+   ══════════════════════════════════════════ */
+function BookSpine({ book, onClick }) {
+  const w = Math.max(22, Math.min(110, Math.round((book.pages / 800) * 72 + 22)));
+  const bg = CATEGORY_COLORS[book.category] || book.color || "#5a3d28";
+  return (
+    <div className="bib-book" style={{ width:w, backgroundColor:bg }}
+      onClick={() => onClick(book)} title={`${book.title} — ${book.pages} pgs`}>
+      <span className="book-spine-text">{book.title}</span>
+    </div>
+  );
+}
+
+function ShelfRow({ books, onBookClick }) {
+  return (
+    <div className="shelf-unit">
+      <div className="shelf-board">
+        {books.map(b => <BookSpine key={b.id} book={b} onClick={onBookClick} />)}
+        <div className="shelf-surface" />
+      </div>
+      <div className="shelf-edge" />
+    </div>
+  );
+}
+
+function Bookshelf({ books, onBookClick }) {
+  const shelves = useMemo(() => {
+    const rows = []; let cur = []; let used = 0;
+    for (const b of books) {
+      if (used + b.pages > SHELF_CAPACITY && cur.length > 0) { rows.push(cur); cur = []; used = 0; }
+      cur.push(b); used += b.pages;
+    }
+    if (cur.length > 0) rows.push(cur);
+    return rows;
+  }, [books]);
+
+  if (books.length === 0) return (
+    <div className="flex flex-col items-center justify-center py-24" style={{color:"rgba(120,70,30,0.4)"}}>
+      <svg width="64" height="64" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.2"><path d="M12 6.042A8.967 8.967 0 006 3.75c-1.052 0-2.062.18-3 .512v14.25A8.987 8.987 0 016 18c2.305 0 4.408.867 6 2.292m0-14.25a8.966 8.966 0 016-2.292c1.052 0 2.062.18 3 .512v14.25A8.987 8.987 0 0018 18a8.967 8.967 0 00-6 2.292m0-14.25v14.25" strokeLinecap="round" strokeLinejoin="round"/></svg>
+      <p className="mt-4 text-lg font-medium" style={{fontFamily:"'Playfair Display',serif"}}>No hay libros que mostrar</p>
+    </div>
+  );
+  return <div>{shelves.map((s,i) => <ShelfRow key={i} books={s} onBookClick={onBookClick} />)}</div>;
+}
+
+function BibBookModal({ book, onClose, notes, onNotesChange, onOpenBook }) {
+  const bg = CATEGORY_COLORS[book.category] || book.color || "#5a3d28";
+  useEffect(() => {
+    const h = (e) => { if (e.key === 'Escape') onClose(); };
+    document.addEventListener('keydown', h);
+    return () => document.removeEventListener('keydown', h);
+  }, [onClose]);
+  return (
+    <div className="modal-backdrop" onClick={onClose}>
+      <div className="modal-card p-0" onClick={e => e.stopPropagation()}>
+        <div className="rounded-t-2xl p-6 pb-4" style={{background:`linear-gradient(135deg,${bg}ee 0%,${bg}99 100%)`}}>
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h2 style={{fontFamily:"'Playfair Display',serif",color:"#fff",fontSize:"1.35rem",fontWeight:700,lineHeight:1.25,textShadow:"0 1px 3px rgba(0,0,0,0.4)"}}>{book.title}</h2>
+              <p style={{color:"rgba(255,255,255,0.78)",fontSize:"0.85rem",marginTop:4}}>{book.author}</p>
+              <div className="flex items-center gap-2 mt-3">
+                <span className="cat-badge" style={{background:"rgba(255,255,255,0.22)",color:"#fff"}}>{book.category}</span>
+                <span className="cat-badge" style={{background:"rgba(255,255,255,0.15)",color:"rgba(255,255,255,0.9)"}}>{book.pages.toLocaleString()} páginas</span>
+              </div>
+            </div>
+            <button onClick={onClose} style={{background:"rgba(0,0,0,0.18)",borderRadius:"50%",padding:"6px",lineHeight:0,border:"none",cursor:"pointer",color:"rgba(255,255,255,0.7)"}}>
+              <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5"><path d="M6 18L18 6M6 6l12 12" strokeLinecap="round"/></svg>
+            </button>
+          </div>
+        </div>
+        <div className="p-6 pt-5 flex flex-col gap-5">
+          <div>
+            <p className="label mb-2">Resumen</p>
+            <p style={{fontSize:"0.88rem",color:"#4a2510",lineHeight:1.7}}>{book.summary}</p>
+          </div>
+          <div>
+            <p className="label mb-2">Mis Notas</p>
+            <textarea className="notes-area" rows={4} placeholder="Escribe tus notas aquí…" value={notes} onChange={e => onNotesChange(e.target.value)} />
+          </div>
+          <div className="flex gap-3 pt-1">
+            <button className="btn-wood flex items-center gap-2" onClick={() => onOpenBook(book)}>
+              <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5"><path d="M12 6.042A8.967 8.967 0 006 3.75c-1.052 0-2.062.18-3 .512v14.25A8.987 8.987 0 016 18c2.305 0 4.408.867 6 2.292m0-14.25a8.966 8.966 0 016-2.292c1.052 0 2.062.18 3 .512v14.25A8.987 8.987 0 0018 18a8.967 8.967 0 00-6 2.292m0-14.25v14.25" strokeLinecap="round" strokeLinejoin="round"/></svg>
+              Abrir libro
+            </button>
+            <button className="btn-ghost" onClick={onClose}>Cerrar</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function LibrarySidebar({ books, collapsed, activeCategory, onSelectCategory }) {
+  const categories = useMemo(() => {
+    const map = {};
+    books.forEach(b => { if (!map[b.category]) map[b.category] = []; map[b.category].push(b); });
+    return map;
+  }, [books]);
+  return (
+    <aside className={`sidebar ${collapsed ? 'collapsed' : ''}`}>
+      <div style={{padding:"20px 16px 12px"}}>
+        <p style={{fontFamily:"'Playfair Display',serif",color:"rgba(255,220,160,0.95)",fontSize:"1.05rem",fontWeight:700,marginBottom:16}}>Categorías</p>
+        <button onClick={() => onSelectCategory(null)} style={{display:"flex",alignItems:"center",justifyContent:"space-between",width:"100%",padding:"8px 12px",borderRadius:8,marginBottom:4,background:activeCategory===null?"rgba(255,200,120,0.20)":"transparent",border:"none",cursor:"pointer",color:activeCategory===null?"#ffd590":"rgba(255,220,160,0.7)",fontSize:"13px",fontWeight:activeCategory===null?600:400,transition:"all 0.18s"}}>
+          <span>Todos los libros</span>
+          <span style={{background:"rgba(255,255,255,0.12)",borderRadius:"999px",padding:"1px 8px",fontSize:"11px"}}>{books.length}</span>
+        </button>
+        {Object.entries(categories).map(([cat, catBooks]) => {
+          const color = CATEGORY_COLORS[cat] || "#7a4a28";
+          const isActive = activeCategory === cat;
+          return (
+            <button key={cat} onClick={() => onSelectCategory(isActive ? null : cat)} style={{display:"flex",alignItems:"center",justifyContent:"space-between",width:"100%",padding:"8px 12px",borderRadius:8,marginBottom:3,background:isActive?"rgba(255,200,120,0.18)":"transparent",border:"none",cursor:"pointer",color:isActive?"#ffd590":"rgba(255,220,160,0.7)",fontSize:"13px",fontWeight:isActive?600:400,textAlign:"left",transition:"all 0.18s"}}>
+              <span className="flex items-center gap-2">
+                <span style={{width:8,height:8,borderRadius:"50%",background:color,flexShrink:0,display:"inline-block"}}/>
+                {cat}
+              </span>
+              <span style={{background:"rgba(255,255,255,0.12)",borderRadius:"999px",padding:"1px 8px",fontSize:"11px"}}>{catBooks.length}</span>
+            </button>
+          );
+        })}
+      </div>
+    </aside>
+  );
+}
+
+function AddBookModal({ onClose, onAdd, allCategories }) {
+  const [form, setForm] = useState({ title:"", author:"", pages:"", category:"", newCategory:"", summary:"" });
+  const set = (k,v) => setForm(f => ({...f,[k]:v}));
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    if (!form.title.trim() || !form.pages) return;
+    const cat = form.category === "__new__" ? form.newCategory.trim() : form.category;
+    onAdd({ id:Date.now(), title:form.title.trim(), author:form.author.trim()||"Autor desconocido", pages:Math.max(1,parseInt(form.pages)||200), category:cat||"Sin categoría", color:"#5a3d28", summary:form.summary.trim()||"Sin descripción." });
+    onClose();
+  };
+  return (
+    <div className="modal-backdrop" onClick={onClose}>
+      <div className="modal-card p-6" onClick={e => e.stopPropagation()}>
+        <h2 style={{fontFamily:"'Playfair Display',serif",color:"#3d1e0e",fontSize:"1.25rem",fontWeight:700,marginBottom:20}}>Añadir libro</h2>
+        <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+          <div><p className="label mb-1.5">Título *</p><input className="glass-input" style={{width:"100%"}} required value={form.title} onChange={e=>set("title",e.target.value)} placeholder="El nombre del libro…" /></div>
+          <div><p className="label mb-1.5">Autor</p><input className="glass-input" style={{width:"100%"}} value={form.author} onChange={e=>set("author",e.target.value)} placeholder="Nombre del autor…" /></div>
+          <div><p className="label mb-1.5">Páginas *</p><input type="number" min="1" max="9999" className="glass-input" style={{width:"100%"}} required value={form.pages} onChange={e=>set("pages",e.target.value)} placeholder="350" /></div>
+          <div>
+            <p className="label mb-1.5">Categoría</p>
+            <select className="glass-input" style={{width:"100%"}} value={form.category} onChange={e=>set("category",e.target.value)}>
+              <option value="">Sin categoría</option>
+              {allCategories.map(c=><option key={c} value={c}>{c}</option>)}
+              <option value="__new__">+ Nueva categoría…</option>
+            </select>
+          </div>
+          {form.category==="__new__" && <div><p className="label mb-1.5">Nueva categoría</p><input className="glass-input" style={{width:"100%"}} value={form.newCategory} onChange={e=>set("newCategory",e.target.value)} placeholder="Ej: Filosofía…" /></div>}
+          <div><p className="label mb-1.5">Descripción</p><textarea className="notes-area" rows={3} value={form.summary} onChange={e=>set("summary",e.target.value)} placeholder="Breve resumen…" /></div>
+          <div className="flex gap-3 pt-1">
+            <button type="submit" className="btn-wood">Añadir a estantería</button>
+            <button type="button" className="btn-ghost" onClick={onClose}>Cancelar</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+function TopBar({ sidebarCollapsed, onToggleSidebar, search, onSearch, filters, onFilters, allCategories, user, onSignOut }) {
+  const displayName = user?.user_metadata?.nombre
+    ? `${user.user_metadata.nombre} ${user.user_metadata.apellido||""}`.trim()
+    : user?.email?.split("@")[0] || "Lector";
+  return (
+    <header className="topbar">
+      <div className="flex items-center gap-3 px-5 py-3 flex-wrap">
+        <button onClick={onToggleSidebar} style={{background:"rgba(139,77,42,0.12)",border:"1.5px solid rgba(139,77,42,0.2)",borderRadius:9,padding:"7px",lineHeight:0,cursor:"pointer",flexShrink:0}}>
+          <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="#6b3a1f" strokeWidth="2.2"><path d="M4 6h16M4 12h16M4 18h16" strokeLinecap="round"/></svg>
+        </button>
+        <h1 style={{fontFamily:"'Playfair Display',serif",fontSize:"1.25rem",fontWeight:700,color:"#3d1e0e",marginRight:8,flexShrink:0}}>Biblioteca Virtual</h1>
+        <div className="flex-1 min-w-0" style={{minWidth:180,maxWidth:320}}>
+          <div style={{position:"relative"}}>
+            <svg style={{position:"absolute",left:10,top:"50%",transform:"translateY(-50%)",pointerEvents:"none"}} width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="#9a6a4a" strokeWidth="2.2"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35" strokeLinecap="round"/></svg>
+            <input className="glass-input" style={{paddingLeft:32,width:"100%"}} placeholder="Buscar por título, autor…" value={search} onChange={e=>onSearch(e.target.value)} />
+          </div>
+        </div>
+        <div className="flex items-center gap-2 flex-wrap">
+          <div className="flex flex-col gap-0.5">
+            <span className="label" style={{fontSize:"9px"}}>Págs. mín.</span>
+            <input type="number" min="0" max="9999" step="50" className="glass-input" style={{width:80,padding:"5px 10px"}} placeholder="0" value={filters.minPages} onChange={e=>onFilters({...filters,minPages:e.target.value})} />
+          </div>
+          <div className="flex flex-col gap-0.5">
+            <span className="label" style={{fontSize:"9px"}}>Págs. máx.</span>
+            <input type="number" min="0" max="9999" step="50" className="glass-input" style={{width:80,padding:"5px 10px"}} placeholder="∞" value={filters.maxPages} onChange={e=>onFilters({...filters,maxPages:e.target.value})} />
+          </div>
+          <div className="flex flex-col gap-0.5">
+            <span className="label" style={{fontSize:"9px"}}>Categoría</span>
+            <select className="glass-input" style={{width:150,padding:"5px 28px 5px 10px"}} value={filters.category} onChange={e=>onFilters({...filters,category:e.target.value})}>
+              <option value="">Todas</option>
+              {allCategories.map(c=><option key={c} value={c}>{c}</option>)}
+            </select>
+          </div>
+        </div>
+        <div className="flex items-center gap-2 ml-auto" style={{flexShrink:0}}>
+          <div style={{background:"rgba(139,77,42,0.10)",border:"1.5px solid rgba(139,77,42,0.20)",borderRadius:20,padding:"5px 12px 5px 8px",display:"flex",alignItems:"center",gap:7}}>
+            <div style={{width:24,height:24,borderRadius:"50%",background:"linear-gradient(135deg,#8b4d2a,#6b3a1f)",display:"flex",alignItems:"center",justifyContent:"center",color:"#fff",fontSize:11,fontWeight:700,flexShrink:0}}>{displayName.charAt(0).toUpperCase()}</div>
+            <span style={{fontSize:12.5,fontWeight:500,color:"#4a2510",maxWidth:100,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{displayName}</span>
+          </div>
+          <button onClick={onSignOut} className="btn-ghost" style={{padding:"5px 11px",fontSize:12,display:"flex",alignItems:"center",gap:5}}>
+            <svg width="13" height="13" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.3"><path d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" strokeLinecap="round" strokeLinejoin="round"/></svg>
+            Salir
+          </button>
+        </div>
+      </div>
+    </header>
+  );
+}
+
+function VistaBiblioteca({ user, onSignOut, onOpenBook }) {
+  const [books, setBooks]               = useLocalStorage("bv_books", INITIAL_BOOKS);
+  const [notes, setNotes]               = useLocalStorage("bv_notes", {});
+  const [sidebarCollapsed, setSidebar]  = useState(false);
+  const [selectedBook, setSelectedBook] = useState(null);
+  const [showAddModal, setShowAddModal] = useState(false);
+  const [search, setSearch]             = useState("");
+  const [activeCategory, setCategory]   = useState(null);
+  const [filters, setFilters]           = useState({ minPages:"", maxPages:"", category:"" });
+
+  const allCategories = useMemo(() => [...new Set(books.map(b=>b.category))].sort(), [books]);
+  const visibleBooks  = useMemo(() => books.filter(b => {
+    const q = search.toLowerCase();
+    if (q && !b.title.toLowerCase().includes(q) && !b.author.toLowerCase().includes(q)) return false;
+    if (filters.minPages && b.pages < parseInt(filters.minPages)) return false;
+    if (filters.maxPages && b.pages > parseInt(filters.maxPages)) return false;
+    if (filters.category && b.category !== filters.category) return false;
+    if (activeCategory && b.category !== activeCategory) return false;
+    return true;
+  }), [books, search, filters, activeCategory]);
+
+  const totalPages   = visibleBooks.reduce((s,b) => s+b.pages, 0);
+  const shelvesCount = Math.ceil(totalPages / SHELF_CAPACITY) || 1;
+
+  return (
+    <div className="bib-body" style={{minHeight:"100vh"}}>
+      <TopBar sidebarCollapsed={sidebarCollapsed} onToggleSidebar={() => setSidebar(c=>!c)} search={search} onSearch={setSearch} filters={filters} onFilters={setFilters} allCategories={allCategories} user={user} onSignOut={onSignOut} />
+      <LibrarySidebar books={books} collapsed={sidebarCollapsed} activeCategory={activeCategory} onSelectCategory={setCategory} />
+      <main className={`main-content ${sidebarCollapsed?"":"with-sidebar"}`} style={{paddingTop:32,paddingRight:24,minHeight:"calc(100vh - 73px)"}}>
+        <div className="flex items-center justify-between mb-8 flex-wrap gap-3" style={{paddingLeft:4}}>
+          <div>
+            <h2 style={{fontFamily:"'Playfair Display',serif",color:"#3d1e0e",fontSize:"1.5rem",fontWeight:700}}>{activeCategory||"Todos los libros"}</h2>
+            <p style={{fontSize:"12.5px",color:"#9a6a4a",marginTop:2}}>{visibleBooks.length} {visibleBooks.length===1?"libro":"libros"} · {totalPages.toLocaleString()} páginas · {shelvesCount} {shelvesCount===1?"estante":"estantes"}</p>
+          </div>
+          <button className="btn-wood flex items-center gap-2" onClick={() => setShowAddModal(true)}>
+            <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5"><path d="M12 4v16m8-8H4" strokeLinecap="round"/></svg>
+            Añadir libro
+          </button>
+        </div>
+        <Bookshelf books={visibleBooks} onBookClick={setSelectedBook} />
+        <div style={{padding:"40px 0 24px",textAlign:"center",color:"rgba(120,70,30,0.35)",fontSize:"11px"}}>Biblioteca Virtual · Cada estante soporta 2 500 páginas</div>
+      </main>
+      {selectedBook && <BibBookModal book={selectedBook} onClose={() => setSelectedBook(null)} notes={notes[selectedBook.id]||""} onNotesChange={text => setNotes(n => ({...n,[selectedBook.id]:text}))} onOpenBook={(book) => { setSelectedBook(null); onOpenBook(book); }} />}
+      {showAddModal && <AddBookModal onClose={() => setShowAddModal(false)} onAdd={book => setBooks(bs => [...bs,book])} allCategories={allCategories} />}
+    </div>
+  );
+}
+
+/* ══════════════════════════════════════════
+   AUTH
+   ══════════════════════════════════════════ */
+function VistaLogin({ onAuthSuccess }) {
+  const [tab, setTab]     = useState("login");
+  const [loading, setLoading] = useState(false);
+  const [error, setError]     = useState("");
+  const [success, setSuccess] = useState("");
+  const [loginForm, setLoginForm] = useState({ email:"", password:"" });
+  const [regForm, setRegForm]     = useState({ nombre:"", apellido:"", fechaNacimiento:"", email:"", password:"", confirmPassword:"" });
+  const setL = (k,v) => setLoginForm(f=>({...f,[k]:v}));
+  const setR = (k,v) => setRegForm(f=>({...f,[k]:v}));
+  const clear = () => { setError(""); setSuccess(""); };
+
+  const handleLogin = async (e) => {
+    e.preventDefault(); clear(); setLoading(true);
+    const { data, error } = await supabase.auth.signInWithPassword({ email:loginForm.email.trim(), password:loginForm.password });
+    setLoading(false);
+    if (error) { setError(error.message); return; }
+    onAuthSuccess(data.user);
+  };
+
+  const handleRegister = async (e) => {
+    e.preventDefault(); clear();
+    if (regForm.password !== regForm.confirmPassword) { setError("Las contraseñas no coinciden."); return; }
+    if (regForm.password.length < 6) { setError("La contraseña debe tener al menos 6 caracteres."); return; }
+    setLoading(true);
+    const { data, error:signUpError } = await supabase.auth.signUp({
+      email:regForm.email.trim(), password:regForm.password,
+      options:{ data:{ nombre:regForm.nombre.trim(), apellido:regForm.apellido.trim() } }
+    });
+    if (signUpError) { setLoading(false); setError(signUpError.message); return; }
+    if (data.user) {
+      await supabase.from("perfiles").insert({ id:data.user.id, nombre:regForm.nombre.trim(), apellido:regForm.apellido.trim(), fecha_nacimiento:regForm.fechaNacimiento||null });
+    }
+    setLoading(false);
+    if (data.session) { onAuthSuccess(data.user); }
+    else { setSuccess("¡Registro exitoso! Revisa tu correo para confirmar tu cuenta."); setTab("login"); }
+  };
+
+  return (
+    <div className="login-scene">
+      <div className="login-card">
+        <div className="login-header">
+          <div className="login-logo">
+            <svg width="26" height="26" fill="none" viewBox="0 0 24 24" stroke="rgba(255,255,255,0.92)" strokeWidth="1.6"><path d="M12 6.042A8.967 8.967 0 006 3.75c-1.052 0-2.062.18-3 .512v14.25A8.987 8.987 0 016 18c2.305 0 4.408.867 6 2.292m0-14.25a8.966 8.966 0 016-2.292c1.052 0 2.062.18 3 .512v14.25A8.987 8.987 0 0018 18a8.967 8.967 0 00-6 2.292m0-14.25v14.25" strokeLinecap="round" strokeLinejoin="round"/></svg>
+          </div>
+          <h1 style={{fontFamily:"'Playfair Display',serif",fontSize:"1.6rem",fontWeight:700,color:"#3d1e0e",lineHeight:1.2}}>Biblioteca Virtual</h1>
+          <p style={{fontFamily:"'Playfair Display',serif",fontStyle:"italic",fontSize:"0.82rem",color:"#9a6a4a",marginTop:5}}>Carnet de Acceso a la Colección</p>
+          <div className="login-stamp"><span style={{fontSize:7,display:"block"}}>ACCESO</span><span style={{fontSize:9,fontWeight:800}}>BV</span><span style={{fontSize:7,display:"block"}}>2026</span></div>
+        </div>
+        <div className="login-body">
+          <div className="auth-tabs">
+            <button className={`auth-tab ${tab==='login'?'active':''}`} onClick={() => { setTab('login'); clear(); }}>Iniciar sesión</button>
+            <button className={`auth-tab ${tab==='registro'?'active':''}`} onClick={() => { setTab('registro'); clear(); }}>Registrarse</button>
+          </div>
+          {error   && <div className="auth-error">{error}</div>}
+          {success && <div className="auth-success">{success}</div>}
+          {tab==='login' && (
+            <form onSubmit={handleLogin}>
+              <div className="form-field"><label className="field-label">Correo electrónico</label><input type="email" required className="auth-input" placeholder="tu@correo.com" value={loginForm.email} onChange={e=>setL("email",e.target.value)} /></div>
+              <div className="form-field"><label className="field-label">Contraseña</label><input type="password" required className="auth-input" placeholder="••••••••" value={loginForm.password} onChange={e=>setL("password",e.target.value)} /></div>
+              <div style={{marginTop:24}}>
+                <button type="submit" className="btn-stamp" disabled={loading}>
+                  {loading ? <span className="flex items-center justify-center gap-2"><span className="spinner"/>Verificando…</span> : "Entrar a la biblioteca"}
+                </button>
+              </div>
+              <p style={{textAlign:"center",marginTop:16,fontSize:"12px",color:"#9a6a4a"}}>¿Aún no tienes carnet?{" "}<button type="button" onClick={() => { setTab("registro"); clear(); }} style={{background:"none",border:"none",cursor:"pointer",color:"#8b4d2a",fontWeight:600,textDecoration:"underline",fontSize:"inherit"}}>Regístrate aquí</button></p>
+            </form>
+          )}
+          {tab==='registro' && (
+            <form onSubmit={handleRegister}>
+              <div className="form-row">
+                <div><label className="field-label">Nombre *</label><input type="text" required className="auth-input" placeholder="Ana" value={regForm.nombre} onChange={e=>setR("nombre",e.target.value)} /></div>
+                <div><label className="field-label">Apellido *</label><input type="text" required className="auth-input" placeholder="García" value={regForm.apellido} onChange={e=>setR("apellido",e.target.value)} /></div>
+              </div>
+              <div className="form-field"><label className="field-label">Fecha de nacimiento</label><input type="date" className="auth-input" value={regForm.fechaNacimiento} onChange={e=>setR("fechaNacimiento",e.target.value)} style={{colorScheme:"light"}} /></div>
+              <div className="form-field"><label className="field-label">Correo electrónico *</label><input type="email" required className="auth-input" placeholder="tu@correo.com" value={regForm.email} onChange={e=>setR("email",e.target.value)} /></div>
+              <div className="form-row">
+                <div><label className="field-label">Contraseña *</label><input type="password" required className="auth-input" placeholder="6+ caracteres" value={regForm.password} onChange={e=>setR("password",e.target.value)} /></div>
+                <div><label className="field-label">Confirmar *</label><input type="password" required className="auth-input" placeholder="Repite" value={regForm.confirmPassword} onChange={e=>setR("confirmPassword",e.target.value)} /></div>
+              </div>
+              <div style={{marginTop:20}}>
+                <button type="submit" className="btn-stamp" disabled={loading}>
+                  {loading ? <span className="flex items-center justify-center gap-2"><span className="spinner"/>Creando carnet…</span> : "Crear mi carnet de biblioteca"}
+                </button>
+              </div>
+            </form>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ══════════════════════════════════════════
+   LECTURA — componentes
+   ══════════════════════════════════════════ */
+function BookBadge({ title, author, onGoBack }) {
+  return (
+    <div className="book-badge">
+      <button className="back-btn" type="button" onClick={onGoBack} title="Volver a la biblioteca">
+        <svg width="13" height="13" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5"><path d="M15 19l-7-7 7-7" strokeLinecap="round" strokeLinejoin="round"/></svg>
+        Biblioteca
+      </button>
+      <div className="book-badge-pill">
+        <div className="book-badge-icon">
+          <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="rgba(255,220,160,0.9)" strokeWidth="1.8"><path d="M12 6.042A8.967 8.967 0 006 3.75c-1.052 0-2.062.18-3 .512v14.25A8.987 8.987 0 016 18c2.305 0 4.408.867 6 2.292m0-14.25a8.966 8.966 0 016-2.292c1.052 0 2.062.18 3 .512v14.25A8.987 8.987 0 0018 18a8.967 8.967 0 00-6 2.292m0-14.25v14.25" strokeLinecap="round" strokeLinejoin="round"/></svg>
+        </div>
+        <div>
+          <div style={{color:"#e8c870",fontFamily:"Special Elite,monospace",fontSize:13,fontWeight:600,lineHeight:1.2,maxWidth:220,overflow:"hidden",whiteSpace:"nowrap",textOverflow:"ellipsis"}}>{title}</div>
+          {author && <div style={{color:"rgba(200,160,80,0.55)",fontFamily:"Special Elite,monospace",fontSize:10,marginTop:1}}>{author}</div>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Mp3Player() {
+  const [playing, setPlaying] = useState(false);
+  const [volume, setVolume]   = useState(0.5);
+  const audioRef = useRef(null);
+  useEffect(() => {
+    const a = new Audio(AUDIO_URL); a.loop=true; a.volume=volume; audioRef.current=a;
+    return () => { a.pause(); a.src=""; };
+  }, []);
+  function togglePlay() {
+    const a = audioRef.current; if (!a) return;
+    if (playing) { a.pause(); setPlaying(false); } else { a.play().catch(()=>{}); setPlaying(true); }
+  }
+  function handleVolume(e) {
+    const v = parseFloat(e.target.value); setVolume(v);
+    if (audioRef.current) audioRef.current.volume = v;
+    e.target.style.setProperty("--val", `${v*100}%`);
+  }
+  const bars = [3,5,7,5,8,4,6,3,7,5,4,6];
+  return (
+    <div className="mp3-player rounded-xl p-3 w-44 select-none">
+      <div className="mp3-screen rounded p-2 mb-3 text-center" style={{minHeight:56}}>
+        <div style={{fontSize:9,color:"#2a8a4a",marginBottom:2}}>♫ AMBIENT</div>
+        <div style={{display:"flex",alignItems:"flex-end",justifyContent:"center",gap:2,height:24}}>
+          {bars.map((h,i) => <div key={i} style={{width:3,borderRadius:1,height:playing?`${h*3}px`:"4px",background:playing?"#4aff6a":"#1a4a2a",transition:"height 0.3s ease",transitionDelay:`${i*30}ms`}}/>)}
+        </div>
+        <div style={{fontSize:9,color:playing?"#4aff6a":"#2a4a2a",marginTop:2}}>{playing?"▶ PLAY":"■ STOP"}</div>
+      </div>
+      <div className="flex items-center justify-center gap-3 mb-3">
+        <button className="mp3-btn" onClick={() => { if(audioRef.current) audioRef.current.currentTime=Math.max(0,audioRef.current.currentTime-10); }}>⏮</button>
+        <button className={`mp3-btn ${playing?"active":""}`} onClick={togglePlay} style={{width:40,height:40,fontSize:16}}>{playing?"⏸":"▶"}</button>
+        <button className="mp3-btn" onClick={() => { if(audioRef.current) audioRef.current.currentTime+=10; }}>⏭</button>
+      </div>
+      <div className="flex items-center gap-2">
+        <span style={{fontSize:10,color:"#4aff6a"}}>🔈</span>
+        <input type="range" min="0" max="1" step="0.01" className="vol-slider flex-1" defaultValue={0.5} onChange={handleVolume} style={{"--val":"50%"}} />
+        <span style={{fontSize:10,color:"#4aff6a"}}>🔊</span>
+      </div>
+      <div style={{textAlign:"center",marginTop:8,fontSize:9,color:"#2a4a2a",fontFamily:"monospace"}}>IMMERSIVE READER v1.0</div>
+    </div>
+  );
+}
+
+function PolaroidStack() {
+  const [open, setOpen]   = useState(false);
+  const [index, setIndex] = useState(0);
+  const rots = [-6,3,-2];
+  return (
+    <>
+      <div className="polaroid-stack" onClick={() => setOpen(true)} style={{width:100,position:"relative",height:130}}>
+        {[2,1,0].map(i => (
+          <div key={i} className="polaroid absolute" style={{width:90,padding:"6px 6px 22px 6px",transform:`rotate(${rots[i]}deg)`,top:i*3,left:i*3,zIndex:i}}>
+            <div style={{width:"100%",height:60,background:"linear-gradient(135deg,#1a1a1a,#2a2a2a)"}}/>
+            <div style={{height:8,marginTop:4,background:"#0a0a0a"}}/>
+          </div>
+        ))}
+        <div style={{position:"absolute",bottom:-18,left:0,right:0,textAlign:"center",fontSize:10,color:"rgba(200,160,80,0.7)",fontFamily:"Special Elite,monospace"}}>📷 Fotos</div>
+      </div>
+      {open && (
+        <div className="gallery-modal fixed inset-0 z-50 flex items-center justify-center" onClick={() => setOpen(false)}>
+          <div style={{background:"#111",borderRadius:8,padding:24,maxWidth:480,width:"90vw",boxShadow:"0 30px 80px rgba(0,0,0,0.95)"}} onClick={e=>e.stopPropagation()}>
+            <button onClick={() => setOpen(false)} style={{position:"absolute",top:8,left:12,color:"#aaa",fontSize:22,background:"none",border:"none",cursor:"pointer",lineHeight:1}}>✕</button>
+            <div style={{marginTop:8}}>
+              <div className="polaroid" style={{margin:"0 auto",width:"fit-content"}}>
+                <img src={POLAROID_IMAGES[index].url} alt={POLAROID_IMAGES[index].caption} style={{width:340,height:260,objectFit:"cover",display:"block"}}/>
+                <div style={{color:"#aaa",fontSize:12,textAlign:"center",paddingTop:6,fontFamily:"Special Elite,monospace"}}>{POLAROID_IMAGES[index].caption}</div>
+              </div>
+            </div>
+            <div style={{display:"flex",gap:8,justifyContent:"center",marginTop:16}}>
+              {POLAROID_IMAGES.map((img,i) => (
+                <div key={i} className="polaroid" onClick={() => setIndex(i)} style={{cursor:"pointer",padding:4,opacity:i===index?1:0.5,transition:"opacity 0.2s"}}>
+                  <img src={img.url} alt="" style={{width:52,height:40,objectFit:"cover",display:"block"}}/>
+                </div>
+              ))}
+            </div>
+            <div style={{display:"flex",justifyContent:"space-between",marginTop:12}}>
+              <button onClick={() => setIndex(i=>(i-1+POLAROID_IMAGES.length)%POLAROID_IMAGES.length)} style={{background:"rgba(255,255,255,0.08)",border:"1px solid #333",color:"#ccc",padding:"4px 14px",borderRadius:4,cursor:"pointer"}}>← Ant</button>
+              <span style={{color:"#555",fontSize:12,alignSelf:"center"}}>{index+1}/{POLAROID_IMAGES.length}</span>
+              <button onClick={() => setIndex(i=>(i+1)%POLAROID_IMAGES.length)} style={{background:"rgba(255,255,255,0.08)",border:"1px solid #333",color:"#ccc",padding:"4px 14px",borderRadius:4,cursor:"pointer"}}>Sig →</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+function Notebook({ isOpen, onClose, chapterIndex, notes, onNoteChange }) {
+  const key = `chapter_${chapterIndex}`;
+  const value = notes[key] || "";
+  if (!isOpen) return null;
+  return (
+    <div className="fixed inset-0 z-40 flex items-center justify-center" style={{background:"rgba(10,5,2,0.75)",backdropFilter:"blur(4px)"}}>
+      <div className="notebook rounded-lg" style={{width:480,maxHeight:"80vh",display:"flex",flexDirection:"column",overflow:"hidden"}}>
+        <div style={{background:"linear-gradient(90deg,#b03020,#8a2015)",padding:"10px 16px",display:"flex",justifyContent:"space-between",alignItems:"center"}}>
+          <span style={{color:"#f0d0c0",fontSize:13,fontFamily:"Special Elite,monospace",letterSpacing:"0.05em"}}>📒 Cuaderno de Notas — Cap. {chapterIndex+1}</span>
+          <button onClick={onClose} style={{color:"rgba(240,200,180,0.7)",background:"none",border:"none",fontSize:20,cursor:"pointer",lineHeight:1}}>✕</button>
+        </div>
+        <div style={{background:"rgba(180,140,80,0.12)",borderBottom:"1px solid rgba(180,140,80,0.2)",padding:"8px 16px",fontSize:12,color:"#7a5a30",fontFamily:"Special Elite,monospace"}}>✏️ ¿Qué crees que pasará en el siguiente capítulo?</div>
+        <div className="notebook-lines flex-1 p-4" style={{overflowY:"auto"}}>
+          <textarea value={value} onChange={e=>onNoteChange(key,e.target.value)} placeholder="Escribe tus predicciones aquí..." style={{background:"transparent",resize:"none",outline:"none",border:"none",color:"#1a1a2e",fontFamily:"Special Elite,monospace",fontSize:14,lineHeight:"32px",width:"100%",minHeight:280}}/>
+        </div>
+        <div style={{padding:"10px 16px",display:"flex",justifyContent:"flex-end",borderTop:"1px solid rgba(0,0,0,0.1)",background:"rgba(240,230,210,0.5)"}}>
+          <button onClick={onClose} className="chapter-btn" style={{padding:"6px 20px",borderRadius:6,fontSize:13}}>Guardar y continuar →</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function BookReader({ chapterIndex, pageIndex, doubleView, onPrevPage, onNextPage, onNextChapter, onToggleView }) {
+  const chapter = CHAPTERS[chapterIndex];
+  const page    = chapter.pages[pageIndex];
+  const isLastPage    = pageIndex === chapter.pages.length - 1;
+  const isLastChapter = chapterIndex === CHAPTERS.length - 1;
+  const pageStyle = { position:"relative", overflow:"hidden", borderRadius:doubleView?"2px":"4px", padding:"36px 32px 48px 32px" };
+  return (
+    <div className="book-shadow flex flex-col items-center">
+      <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",width:"100%",marginBottom:10,padding:"0 4px"}}>
+        <div style={{color:"rgba(200,160,80,0.6)",fontSize:12,fontFamily:"Special Elite,monospace"}}>{chapter.title}</div>
+        <button className="view-toggle" onClick={onToggleView}>{doubleView?"📄 Una página":"📖 Doble página"}</button>
+      </div>
+      <div style={{display:"flex",borderRadius:4,overflow:"visible",position:"relative"}}>
+        {doubleView && <div className="page-stack-left" style={{top:2,bottom:2}}/>}
+        <div className="page" style={{...pageStyle,width:doubleView?340:460,minHeight:500,borderRadius:doubleView?"4px 0 0 4px":"4px",boxShadow:doubleView?"inset -4px 0 12px rgba(0,0,0,0.2),0 0 0 1px rgba(0,0,0,0.15)":"0 0 0 1px rgba(0,0,0,0.15)"}}>
+          <div style={{position:"absolute",bottom:16,left:32,fontSize:11,color:"rgba(100,60,20,0.5)",fontFamily:"Special Elite,monospace"}}>{chapterIndex*20+pageIndex*2+1}</div>
+          <div className="page-text" style={{height:"100%",overflowY:"auto"}}>
+            {doubleView ? <p style={{whiteSpace:"pre-line"}}>{page.left}</p> : <p style={{whiteSpace:"pre-line"}}>{page.left+"\n\n"+page.right}</p>}
+          </div>
+          <div className="corner-turn left" onClick={onPrevPage} title="Página anterior"/>
+        </div>
+        {doubleView && (
+          <div style={{width:16,minHeight:500,background:"linear-gradient(to right,rgba(0,0,0,0.5) 0%,rgba(60,30,10,0.3) 40%,rgba(0,0,0,0.4) 100%)",boxShadow:"inset 0 0 8px rgba(0,0,0,0.6)",flexShrink:0}}/>
+        )}
+        {doubleView && (
+          <div className="page" style={{...pageStyle,width:340,minHeight:500,borderRadius:"0 4px 4px 0",boxShadow:"inset 4px 0 12px rgba(0,0,0,0.15),0 0 0 1px rgba(0,0,0,0.15)"}}>
+            <div style={{position:"absolute",bottom:16,right:32,fontSize:11,color:"rgba(100,60,20,0.5)",fontFamily:"Special Elite,monospace"}}>{chapterIndex*20+pageIndex*2+2}</div>
+            <div className="page-text" style={{height:"100%",overflowY:"auto"}}><p style={{whiteSpace:"pre-line"}}>{page.right}</p></div>
+            <div style={{position:"absolute",insetY:0,left:0,width:40,background:"linear-gradient(to right,rgba(0,0,0,0.45) 0%,transparent 100%)",pointerEvents:"none"}}/>
+            <div className="corner-turn right" onClick={isLastPage?onNextChapter:onNextPage}/>
+          </div>
+        )}
+        {!doubleView && <div className="corner-turn right" onClick={isLastPage?onNextChapter:onNextPage}/>}
+        <div className="page-stack-right" style={{top:2,bottom:2}}/>
+      </div>
+      <div style={{display:"flex",gap:10,marginTop:18,alignItems:"center"}}>
+        <button className="chapter-btn" onClick={onPrevPage} style={{padding:"7px 18px",borderRadius:6,fontSize:13}}>← Anterior</button>
+        <span style={{color:"rgba(180,140,60,0.5)",fontSize:11,fontFamily:"Special Elite,monospace",minWidth:120,textAlign:"center"}}>Pág. {pageIndex+1}/{chapter.pages.length}</span>
+        {isLastPage && !isLastChapter ? (
+          <button className="chapter-btn" onClick={onNextChapter} style={{padding:"7px 18px",borderRadius:6,fontSize:13,background:"linear-gradient(135deg,#5a3a90,#3a2060)",borderColor:"#7a5ab0",color:"#d0b0f0"}}>Siguiente Capítulo ✦</button>
+        ) : (
+          <button className="chapter-btn" onClick={isLastPage?onNextChapter:onNextPage} style={{padding:"7px 18px",borderRadius:6,fontSize:13}}>{isLastPage?(isLastChapter?"Fin ✦":"Siguiente Cap. →"):"Siguiente →"}</button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/* ══════════════════════════════════════════
+   CARTELERA — componentes
+   ══════════════════════════════════════════ */
+function notebookToNotas(notes) {
+  let id = 1;
+  return Object.values(notes || {})
+    .join('\n')
+    .split('\n')
+    .map(l => l.trim())
+    .filter(l => l.length > 0)
+    .map(texto => ({ id: id++, texto, cumplida: null }));
+}
+
+function PushPin({ color }) {
+  return (
+    <div className="absolute -top-4 left-1/2 -translate-x-1/2 z-10 flex flex-col items-center pointer-events-none" style={{filter:"drop-shadow(0 2px 4px rgba(0,0,0,0.4))"}}>
+      <div className={`w-5 h-5 rounded-full ${color} ring-2 ring-black/25`}/>
+      <div className="w-1.5 h-3 bg-zinc-600 rounded-b-sm"/>
+    </div>
+  );
+}
+
+function BoardCard({ section, onClick, countOverride }) {
+  const count = countOverride !== undefined ? countOverride : CARTELERA_DATA[section.key].length;
+  return (
+    <button type="button" onClick={onClick}
+      className={`relative pt-8 pb-5 px-4 ${section.bg} ${section.border} border-2 rounded shadow-xl ${section.rotate} ${section.mt} w-36 text-center transition-all duration-200 hover:scale-110 hover:-translate-y-2 hover:shadow-2xl focus:outline-none cursor-pointer`}
+      style={{minHeight:140,fontFamily:"Georgia,serif"}}>
+      <PushPin color={section.pin}/>
+      <div className="text-4xl mb-2 leading-none select-none">{section.emoji}</div>
+      <div className="text-sm font-bold text-gray-700 tracking-wide">{section.label}</div>
+      <div className="text-xs text-gray-400 mt-1 font-sans">{count} elemento{count!==1?"s":""}</div>
+    </button>
+  );
+}
+
+function CartNotasList({ items }) {
+  if (items.length === 0) {
+    return (
+      <p className="text-sm text-gray-400 italic text-center py-8 font-sans">
+        Aún no hay notas. Escribe predicciones en el cuaderno de lectura y aparecerán aquí.
+      </p>
+    );
+  }
+  return (
+    <ul className="space-y-3">
+      {items.map(n => {
+        const { icon, label } = predInfo(n.cumplida);
+        return (
+          <li key={n.id} className="flex gap-3 p-4 bg-yellow-50 border border-yellow-200 rounded-lg">
+            <span className="text-2xl leading-none flex-shrink-0 mt-0.5">{icon}</span>
+            <div><p className="text-sm text-gray-700 leading-relaxed">{n.texto}</p><p className="text-xs text-gray-400 mt-1.5 italic font-sans">{label}</p></div>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function CartListView({ section, items, onSelect }) {
+  if (section.key==="notas") return <CartNotasList items={items}/>;
+  return (
+    <ul className="space-y-2">
+      {items.map((item,idx) => (
+        <li key={item.id}>
+          <button type="button" onClick={() => onSelect(idx)} className="w-full text-left px-4 py-3 rounded-lg border border-gray-200 hover:bg-gray-50 hover:border-gray-300 hover:shadow-sm transition-all duration-150 group flex items-center gap-3 focus:outline-none">
+            <span className="text-xl flex-shrink-0">{section.emoji}</span>
+            <div className="min-w-0 flex-1">
+              <div className="font-semibold text-gray-800 text-sm truncate group-hover:text-blue-700 transition-colors" style={{fontFamily:"Georgia,serif"}}>{cGetTitle(section.key,item)}</div>
+              <div className="text-xs text-gray-400 truncate font-sans mt-0.5">{cGetSub(section.key,item)}</div>
+            </div>
+            <span className="ml-auto text-gray-300 group-hover:text-gray-500 text-lg flex-shrink-0 transition-colors">›</span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function CartDetailView({ section, item, onBack }) {
+  const title = cGetTitle(section.key,item);
+  const sub   = cGetSub(section.key,item);
+  return (
+    <div>
+      <button type="button" onClick={onBack} className="flex items-center gap-1 text-sm text-blue-600 hover:text-blue-800 mb-5 transition-colors font-sans focus:outline-none">← Volver</button>
+      <div className={`w-full h-32 rounded-xl flex flex-col items-center justify-center gap-2 mb-5 ${section.bg} border-2 ${section.border}`}>
+        {section.key==="personajes" ? (
+          <div className="w-16 h-16 rounded-full bg-white/80 flex items-center justify-center text-2xl font-bold text-gray-600 border-2 border-gray-300 shadow-md" style={{fontFamily:"Georgia,serif"}}>{title[0]?.toUpperCase()||"?"}</div>
+        ) : <span className="text-5xl">{section.emoji}</span>}
+        {section.key==="datos" && item.estado && (
+          <span className={`px-3 py-0.5 rounded-full text-xs font-semibold font-sans ${item.estado==="Desaparecido"?"bg-red-200 text-red-700":"bg-amber-200 text-amber-700"}`}>{item.estado}</span>
+        )}
+      </div>
+      <h3 className="text-xl font-bold text-gray-800 mb-1" style={{fontFamily:"Georgia,serif"}}>{title}</h3>
+      {sub && <p className="text-xs font-semibold text-blue-500 uppercase tracking-wider mb-3 font-sans">{sub}</p>}
+      <p className="text-sm text-gray-600 leading-relaxed font-sans">{item.descripcion}</p>
+    </div>
+  );
+}
+
+function CartModal({ section, onClose, notasItems }) {
+  const [selected, setSelected] = useState(null);
+  const items = (section.key === 'notas' && notasItems) ? notasItems : CARTELERA_DATA[section.key];
+  return (
+    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4" onClick={onClose}>
+      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg flex flex-col modal-in" style={{maxHeight:"85vh"}} onClick={e=>e.stopPropagation()}>
+        <div className={`flex items-center justify-between px-5 py-4 border-b ${section.bg} rounded-t-2xl flex-shrink-0`}>
+          <div className="flex items-center gap-2.5">
+            <span className="text-2xl">{section.emoji}</span>
+            <h2 className="text-lg font-bold text-gray-800" style={{fontFamily:"Georgia,serif"}}>{section.label}</h2>
+          </div>
+          <button type="button" onClick={onClose} className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-black/10 text-gray-500 hover:text-gray-800 transition-all focus:outline-none font-sans">✕</button>
+        </div>
+        <div className="overflow-y-auto flex-1 p-5">
+          {selected===null ? <CartListView section={section} items={items} onSelect={setSelected}/> : <CartDetailView section={section} item={items[selected]} onBack={() => setSelected(null)}/>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function RedLines() {
+  return (
+    <div className="absolute inset-0 pointer-events-none overflow-hidden" aria-hidden="true">
+      <div style={{position:"absolute",top:"27%",left:"-5%",width:"58%",height:"2px",background:"rgba(220,38,38,0.55)",transform:"rotate(-7deg)",boxShadow:"0 0 6px rgba(220,38,38,0.3)"}}/>
+      <div style={{position:"absolute",top:"58%",left:"25%",width:"78%",height:"2px",background:"rgba(220,38,38,0.50)",transform:"rotate(6deg)",boxShadow:"0 0 6px rgba(220,38,38,0.3)"}}/>
+      <div style={{position:"absolute",top:"30%",right:"13%",width:"2px",height:"27%",background:"rgba(220,38,38,0.40)",transform:"rotate(2deg)"}}/>
+    </div>
+  );
+}
+
+function CartelaView({ onGoBack, notes }) {
+  const [open, setOpen] = useState(null);
+  const section = open ? CARTELERA_SECTIONS.find(s => s.key===open) : null;
+  const dynamicNotas = notebookToNotas(notes);
+  return (
+    <div className="cork min-h-screen relative flex flex-col select-none">
+      <RedLines/>
+      <button className="back-btn" type="button" onClick={onGoBack} style={{position:"fixed",top:16,left:16,zIndex:200}}>
+        <svg width="13" height="13" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5"><path d="M12 6.042A8.967 8.967 0 006 3.75c-1.052 0-2.062.18-3 .512v14.25A8.987 8.987 0 016 18c2.305 0 4.408.867 6 2.292m0-14.25a8.966 8.966 0 016-2.292c1.052 0 2.062.18 3 .512v14.25A8.987 8.987 0 0018 18a8.967 8.967 0 00-6 2.292m0-14.25v14.25" strokeLinecap="round" strokeLinejoin="round"/></svg>
+        Lectura
+      </button>
+      <header className="relative z-10 pt-8 pb-2 flex justify-center">
+        <div className="bg-white/85 border border-amber-300 shadow-lg px-8 py-3 rounded-sm -rotate-1" style={{fontFamily:"Georgia,serif"}}>
+          <h1 className="text-xl font-bold text-gray-800 tracking-widest uppercase text-center">🔍 Cartelera de Investigación</h1>
+          <p className="text-xs text-center text-gray-400 mt-0.5 font-sans tracking-wide">Caso #2026-0312 &middot; Archivo Municipal</p>
+        </div>
+      </header>
+      <main className="relative z-10 flex-1 flex items-center justify-center">
+        <div className="flex flex-wrap gap-8 justify-center px-8 py-10 items-start">
+          {CARTELERA_SECTIONS.map(s => (
+            <BoardCard key={s.key} section={s} onClick={() => setOpen(s.key)}
+              countOverride={s.key==='notas' ? dynamicNotas.length : undefined}/>
+          ))}
+        </div>
+      </main>
+      <footer className="relative z-10 text-center pb-5 text-xs text-amber-900/50 font-sans tracking-wide">
+        Haz clic en un elemento para explorar &nbsp;&middot;&nbsp; Estado: <span className="text-green-700 font-semibold">Activo</span>
+      </footer>
+      {section && <CartModal section={section} onClose={() => setOpen(null)}
+        notasItems={section.key==='notas' ? dynamicNotas : undefined}/>}
+    </div>
+  );
+}
+
+/* ══════════════════════════════════════════
+   APP
+   ══════════════════════════════════════════ */
+function App() {
+  const [view,           setView]           = useState('auth');
+  const [user,           setUser]           = useState(undefined);
+  const [authReady,      setAuthReady]      = useState(false);
+  const [currentBook,    setCurrentBook]    = useState(null);
+  const [chapterIndex,   setChapterIndex]   = useState(0);
+  const [pageIndex,      setPageIndex]      = useState(0);
+  const [doubleView,     setDoubleView]     = useState(true);
+  const [notebookOpen,   setNotebookOpen]   = useState(false);
+  const [pendingChapter, setPendingChapter] = useState(null);
+  const [notes,          setNotes]          = useState(loadNotes);
+
+  useEffect(() => { saveNotes(notes); }, [notes]);
+
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data:{ session } }) => {
+      setUser(session?.user ?? null);
+      setAuthReady(true);
+      if (session?.user) setView('biblioteca');
+    });
+    const { data:{ subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      setUser(session?.user ?? null);
+      if (!session) setView('auth');
+    });
+    return () => subscription.unsubscribe();
+  }, []);
+
+  const handleSignOut = async () => { await supabase.auth.signOut(); setUser(null); setView('auth'); };
+  function handleNoteChange(key, value) { setNotes(prev => ({...prev,[key]:value})); }
+  function handlePrevPage() {
+    if (pageIndex > 0) { setPageIndex(p=>p-1); }
+    else if (chapterIndex > 0) { const p = chapterIndex-1; setChapterIndex(p); setPageIndex(CHAPTERS[p].pages.length-1); }
+  }
+  function handleNextPage() { const ch = CHAPTERS[chapterIndex]; if (pageIndex < ch.pages.length-1) setPageIndex(p=>p+1); }
+  function handleNextChapter() {
+    const next = chapterIndex+1;
+    if (next >= CHAPTERS.length) return;
+    setPendingChapter(next); setNotebookOpen(true);
+  }
+  function handleCloseNotebook() {
+    setNotebookOpen(false);
+    if (pendingChapter !== null) { setChapterIndex(pendingChapter); setPageIndex(0); setPendingChapter(null); }
+  }
+
+  if (!authReady) return (
+    <div style={{minHeight:"100vh",display:"flex",alignItems:"center",justifyContent:"center",flexDirection:"column",gap:16,background:"var(--bg-warm)"}}>
+      <div className="spinner" style={{width:32,height:32,borderWidth:3,borderColor:"rgba(139,77,42,0.2)",borderTopColor:"#8b4d2a"}}/>
+      <p style={{fontFamily:"'Playfair Display',serif",color:"#9a6a4a",fontSize:"1rem"}}>Abriendo la biblioteca…</p>
+    </div>
+  );
+
+  if (!user) return <VistaLogin onAuthSuccess={(u) => { setUser(u); setView('biblioteca'); }}/>;
+
+  if (view === 'biblioteca') return (
+    <VistaBiblioteca user={user} onSignOut={handleSignOut} onOpenBook={(book) => { setCurrentBook(book); setView('lectura'); }}/>
+  );
+
+  if (view === 'cartelera') return <CartelaView onGoBack={() => setView('lectura')} notes={notes}/>;
+
+  /* ── vista lectura ── */
+  const bookTitle  = currentBook?.title  || "Lectura Inmersiva";
+  const bookAuthor = currentBook?.author || "";
+  return (
+    <div className="desk min-h-screen w-full flex items-center justify-center relative" style={{padding:"40px 20px"}}>
+      <div style={{position:"absolute",top:"10%",left:"50%",transform:"translateX(-50%)",width:600,height:300,background:"radial-gradient(ellipse,rgba(200,150,60,0.06) 0%,transparent 70%)",pointerEvents:"none"}}/>
+      <BookBadge title={bookTitle} author={bookAuthor} onGoBack={() => setView('biblioteca')}/>
+      <button className="bulb-btn" type="button" onClick={() => setView('cartelera')}>
+        <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.8"><path d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" strokeLinecap="round" strokeLinejoin="round"/></svg>
+        Cartelera
+      </button>
+      <div style={{position:"absolute",left:"5%",top:"50%",transform:"translateY(-50%)",display:"flex",flexDirection:"column",alignItems:"center",gap:12}}>
+        <Mp3Player/>
+        <div style={{color:"rgba(200,160,80,0.35)",fontSize:10,fontFamily:"Special Elite,monospace",textAlign:"center"}}>♫ Música ambiental</div>
+      </div>
+      <div style={{zIndex:10}}>
+        <BookReader chapterIndex={chapterIndex} pageIndex={pageIndex} doubleView={doubleView} onPrevPage={handlePrevPage} onNextPage={handleNextPage} onNextChapter={handleNextChapter} onToggleView={() => setDoubleView(v=>!v)}/>
+      </div>
+      <div style={{position:"absolute",right:"5%",top:"45%",transform:"translateY(-50%)",display:"flex",flexDirection:"column",alignItems:"center",gap:16}}>
+        <PolaroidStack/>
+        <button className="chapter-btn" onClick={() => setNotebookOpen(true)} style={{padding:"6px 14px",borderRadius:6,fontSize:11,marginTop:24,background:"linear-gradient(135deg,#3a5a2a,#253a18)",borderColor:"#6a9a3a",color:"#b0d070"}}>📒 Abrir cuaderno</button>
+      </div>
+      <Notebook isOpen={notebookOpen} onClose={handleCloseNotebook} chapterIndex={chapterIndex} notes={notes} onNoteChange={handleNoteChange}/>
+      <div style={{position:"fixed",bottom:14,left:"50%",transform:"translateX(-50%)",color:"rgba(180,140,60,0.3)",fontSize:11,fontFamily:"Special Elite,monospace",letterSpacing:"0.12em",userSelect:"none"}}>
+        LECTOR INMERSIVO ✦ {CHAPTERS[chapterIndex].title}
+      </div>
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App/>);
+</script>
+</body>
+</html>
